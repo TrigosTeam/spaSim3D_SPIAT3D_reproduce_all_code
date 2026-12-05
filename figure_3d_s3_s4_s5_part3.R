@@ -1,3 +1,7 @@
+# Set seed for consistency ----
+set.seed(678999821)
+
+
 # Libraries ----
 library(cowplot)
 library(ggplot2)
