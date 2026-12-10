@@ -1279,6 +1279,266 @@ plot_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_showing_struct
   return(fig)
 }
 
+# Plot mean normalised percentage difference vs metric for each pair for a random slice
+plot_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot <- function(plot_df,
+                                                                                                       metrics) {
+  
+  # Update metrics (remove _AUC from specific metrics)
+  metrics <- sub("_AUC$", "", metrics)
+  plot_df$metric <- sub("_AUC$", "", plot_df$metric)
+  
+  # Get error column
+  plot_df <- plot_df %>%
+    group_by(metric) %>%
+    mutate(
+      error = (value2D - value3D) / mean(value3D, na.rm = TRUE) * 100
+    ) %>%
+    ungroup()
+  
+  # Get correlation
+  corr_df <- plot_df %>% 
+    group_by(metric) %>% 
+    summarise(
+      corr = cor(value3D, value2D, method = "spearman", use = "complete.obs"), 
+      .groups = "drop")
+  
+  # map corr ∈ [-1,1] → error ∈ [y_min, y_max]
+  y_min <- -1000
+  y_max <- 1000
+  corr_to_error <- function(c) scales::rescale(c, to = c(y_min, y_max), from = c(0, 1))
+  
+  # inverse transform for the secondary axis
+  error_to_corr <- function(e) scales::rescale(e, to = c(0, 1), from = c(y_min, y_max))
+  
+  corr_df$y_trans <- corr_to_error(corr_df$corr)
+  
+  # For nicer tick labels
+  sci_clean_threshold <- function(x) {
+    sapply(x, function(v) {
+      if (is.na(v)) return("")
+      
+      if (abs(v) <= 1000) {
+        return(as.character(v))
+      }
+      
+      # scientific notation with 1 decimal place
+      s <- formatC(v, format = "e", digits = 1)   # e.g. "1.5e+03"
+      
+      # remove "+" in exponent
+      s <- gsub("e\\+", "e", s)
+      
+      # split mantissa and exponent
+      parts <- strsplit(s, "e")[[1]]
+      mant <- parts[1]
+      exp  <- parts[2]
+      
+      # remove trailing .0 (so 1.0e3 → 1e3)
+      mant <- sub("\\.0$", "", mant)
+      
+      # remove leading zeros in exponent
+      exp <- sub("^0+", "", exp)
+      
+      paste0(mant, "e", exp)
+    })
+  }
+  
+  # Factor metrics
+  plot_df$metric <- factor(plot_df$metric, metrics)
+  
+  # Get summary of error to save
+  summary_df <- plot_df %>%
+    group_by(metric) %>%
+    summarise(
+      min     = min(error, na.rm = TRUE),
+      max     = max(error, na.rm = TRUE),
+      range   = max - min,
+      median  = median(error, na.rm = TRUE),
+      average = mean(error, na.rm = TRUE)
+    )
+  write.csv(summary_df, paste("~/R/values_from_figures/random_slice_summary_df.csv", sep = ""))
+  
+  # Get extreme values to save
+  extreme_values_df <- plot_df %>%
+    filter(error > 1000 | error < -1000) %>%
+    arrange(metric, error)
+  write.csv(extreme_values_df, paste("~/R/values_from_figures/random_slice_extreme_values_df.csv", sep = ""))
+  
+  fig <- ggplot(plot_df, aes(x = metric, y = error)) +
+    geom_boxplot(fill = "lightgray") +
+    geom_hline(yintercept = 0, color = "#bb0036", linetype = "dotted", linewidth = 1) +
+    
+    # median labels
+    stat_summary(
+      fun = function(z) median(z, na.rm = TRUE),
+      geom = "text",
+      aes(label = after_stat(sprintf("%.1f", y))),
+      vjust = -0.5,
+      size = 5,
+      color = "black"
+    ) +
+    
+    # ⭐ correlation stars
+    geom_point(data = corr_df, 
+               aes(x = metric, y = y_trans), 
+               shape = 8, # star 
+               size = 5, 
+               color = "#0062c5") +
+    
+    labs(
+      # title = "Box plots showing percentage difference between 2D and 3D metrics, for a random slice and cell pair A/B",
+      x = "Metric",
+      y = "Mean normalised percentage difference (%)"
+    ) +
+    
+    scale_y_continuous(n.breaks = 5, labels = sci_clean_threshold,
+                       sec.axis = sec_axis(~ error_to_corr(.), name = "Spearman Correlation")) +
+    
+    coord_cartesian(ylim = c(y_min, y_max)) +
+    
+    theme_minimal() +
+    theme(
+      panel.border = element_rect(color = "black", fill = NA, linewidth = 1),
+      
+      # Font sizes
+      plot.title      = element_text(size = 16),
+      axis.title.x    = element_text(size = 16),
+      axis.title.y    = element_text(size = 16),
+      axis.text.x     = element_text(size = 16, angle = 90, vjust = 0.5, hjust = 1),
+      axis.text.y     = element_text(size = 16)
+    )
+  
+  
+  
+  return(fig)
+}
+
+# Plot SAPE vs metric for each pair for a random slice
+plot_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot <- function(plot_df,
+                                                                      metrics) {
+  
+  # Update metrics (remove _AUC from specific metrics)
+  metrics <- sub("_AUC$", "", metrics)
+  plot_df$metric <- sub("_AUC$", "", plot_df$metric)
+  
+  # Get error column
+  plot_df$error <- abs(plot_df$value2D - plot_df$value3D) / ((abs(plot_df$value3D) + abs(plot_df$value2D)) / 2) * 100
+  
+  # Get correlation
+  corr_df <- plot_df %>% 
+    group_by(metric) %>% 
+    summarise(
+      corr = cor(value3D, value2D, method = "spearman", use = "complete.obs"), 
+      .groups = "drop")
+  
+  # map corr ∈ [-1,1] → error ∈ [y_min, y_max]
+  y_min <- 0
+  y_max <- 200
+  corr_to_error <- function(c) scales::rescale(c, to = c(y_min, y_max), from = c(0, 1))
+  
+  # inverse transform for the secondary axis
+  error_to_corr <- function(e) scales::rescale(e, to = c(0, 1), from = c(y_min, y_max))
+  
+  corr_df$y_trans <- corr_to_error(corr_df$corr)
+  
+  # For nicer tick labels
+  sci_clean_threshold <- function(x) {
+    sapply(x, function(v) {
+      if (is.na(v)) return("")
+      
+      if (abs(v) <= 1000) {
+        return(as.character(v))
+      }
+      
+      # scientific notation with 1 decimal place
+      s <- formatC(v, format = "e", digits = 1)   # e.g. "1.5e+03"
+      
+      # remove "+" in exponent
+      s <- gsub("e\\+", "e", s)
+      
+      # split mantissa and exponent
+      parts <- strsplit(s, "e")[[1]]
+      mant <- parts[1]
+      exp  <- parts[2]
+      
+      # remove trailing .0 (so 1.0e3 → 1e3)
+      mant <- sub("\\.0$", "", mant)
+      
+      # remove leading zeros in exponent
+      exp <- sub("^0+", "", exp)
+      
+      paste0(mant, "e", exp)
+    })
+  }
+  
+  # Factor metrics
+  plot_df$metric <- factor(plot_df$metric, metrics)
+  
+  # Get summary of error to save
+  summary_df <- plot_df %>%
+    group_by(metric) %>%
+    summarise(
+      min     = min(error, na.rm = TRUE),
+      max     = max(error, na.rm = TRUE),
+      range   = max - min,
+      median  = median(error, na.rm = TRUE),
+      average = mean(error, na.rm = TRUE)
+    )
+  write.csv(summary_df, paste("~/R/values_from_figures/random_slice_summary_df.csv", sep = ""))
+  
+  # Get extreme values to save
+  extreme_values_df <- plot_df %>%
+    filter(error > 1000 | error < -1000) %>%
+    arrange(metric, error)
+  write.csv(extreme_values_df, paste("~/R/values_from_figures/random_slice_extreme_values_df.csv", sep = ""))
+  
+  fig <- ggplot(plot_df, aes(x = metric, y = error)) +
+    geom_boxplot(fill = "lightgray") +
+    geom_hline(yintercept = 0, color = "#bb0036", linetype = "dotted", linewidth = 1) +
+    
+    # median labels
+    stat_summary(
+      fun = function(z) median(z, na.rm = TRUE),
+      geom = "text",
+      aes(label = after_stat(sprintf("%.1f", y))),
+      vjust = -0.5,
+      size = 5,
+      color = "black"
+    ) +
+    
+    # ⭐ correlation stars
+    geom_point(data = corr_df, 
+               aes(x = metric, y = y_trans), 
+               shape = 8, # star 
+               size = 5, 
+               color = "#0062c5") +
+    
+    labs(
+      # title = "Box plots showing percentage difference between 2D and 3D metrics, for a random slice and cell pair A/B",
+      x = "Metric",
+      y = "SAPE (%)"
+    ) +
+    
+    scale_y_continuous(n.breaks = 5, labels = sci_clean_threshold,
+                       sec.axis = sec_axis(~ error_to_corr(.), name = "Spearman Correlation")) +
+    
+    coord_cartesian(ylim = c(y_min, y_max)) +
+    
+    theme_minimal() +
+    theme(
+      panel.border = element_rect(color = "black", fill = NA, linewidth = 1),
+      
+      # Font sizes
+      plot.title      = element_text(size = 16),
+      axis.title.x    = element_text(size = 16),
+      axis.title.y    = element_text(size = 16),
+      axis.text.x     = element_text(size = 16, angle = 90, vjust = 0.5, hjust = 1),
+      axis.text.y     = element_text(size = 16)
+    )
+  
+  
+  
+  return(fig)
+}
 
 
 
@@ -1368,6 +1628,20 @@ fig_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_showing_structu
                                                                                                                                                                                             parameters_df)
 pdf("fig_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_showing_structure_box_plot.pdf", width = 15, height = 4)
 print(fig_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_showing_structure_box_plot)
+dev.off()
+
+
+fig_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot <- plot_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot(plot_df,
+                                                                                                                                                                                        metrics)
+pdf("fig_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot.pdf", width = 9, height = 6)
+print(fig_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot)
+dev.off()
+
+
+fig_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot <- plot_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot(plot_df,
+                                                                                                                      metrics)
+pdf("fig_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot.pdf", width = 9, height = 6)
+print(fig_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot)
 dev.off()
 
 
