@@ -1355,13 +1355,6 @@ plot_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slic
       median  = median(error, na.rm = TRUE),
       average = mean(error, na.rm = TRUE)
     )
-  write.csv(summary_df, paste("~/R/values_from_figures/random_slice_summary_df.csv", sep = ""))
-  
-  # Get extreme values to save
-  extreme_values_df <- plot_df %>%
-    filter(error > 1000 | error < -1000) %>%
-    arrange(metric, error)
-  write.csv(extreme_values_df, paste("~/R/values_from_figures/random_slice_extreme_values_df.csv", sep = ""))
   
   fig <- ggplot(plot_df, aes(x = metric, y = error)) +
     geom_boxplot(fill = "lightgray") +
@@ -1483,14 +1476,6 @@ plot_SAPE_vs_metric_by_pair_A_B_for_random_slice_box_plot <- function(plot_df,
       median  = median(error, na.rm = TRUE),
       average = mean(error, na.rm = TRUE)
     )
-  write.csv(summary_df, paste("~/R/values_from_figures/random_slice_summary_df.csv", sep = ""))
-  
-  # Get extreme values to save
-  extreme_values_df <- plot_df %>%
-    filter(error > 1000 | error < -1000) %>%
-    arrange(metric, error)
-  write.csv(extreme_values_df, paste("~/R/values_from_figures/random_slice_extreme_values_df.csv", sep = ""))
-  
   fig <- ggplot(plot_df, aes(x = metric, y = error)) +
     geom_boxplot(fill = "lightgray") +
     geom_hline(yintercept = 0, color = "#bb0036", linetype = "dotted", linewidth = 1) +
