@@ -8092,3 +8092,147 @@ for (metric in metrics) {
 }
 dev.off()
 
+
+# Code to generate table S13 specifically ----
+get_corr_df_3D_and_2D_vs_parameters_for_non_gradient_metrics <- function(metric_df_list, parameters_df, metric) {
+  
+  corr_df <- data.frame()
+  
+  # For nicer tick labels
+  sci_clean_threshold <- function(x) {
+    x[!(x %in% range(x, na.rm = T))] <- NA
+    
+    sapply(x, function(v) {
+      if (is.na(v)) return("")
+      
+      if (abs(v) < 1000) {
+        return(as.character(v))
+      }
+      
+      # scientific notation with 1 decimal place
+      s <- formatC(v, format = "e", digits = 1)   # e.g. "1.5e+03"
+      
+      # remove "+" in exponent
+      s <- gsub("e\\+", "e", s)
+      
+      # split mantissa and exponent
+      parts <- strsplit(s, "e")[[1]]
+      mant <- parts[1]
+      exp  <- parts[2]
+      
+      # remove trailing .0 (so 1.0e3 → 1e3)
+      mant <- sub("\\.0$", "", mant)
+      
+      # remove leading zeros in exponent
+      exp <- sub("^0+", "", exp)
+      
+      paste0(mant, "e", exp)
+    })
+  }
+  
+  # Define parameters
+  arrangements <- c("mixed", "ringed", "separated")
+  shapes <- c("ellipsoid", "network")
+  
+  # Subset the metric_df_list
+  metric_df <- metric_df_list[[metric]]
+  
+  # Remove Inf rows
+  metric_df <- metric_df[!is.infinite(metric_df[[metric]]), ]
+  
+  # Add 'pair' column to metric_df
+  metric_df <- add_pair_to_metric_df(metric_df, metric)
+  
+  pairs <- "A/B"
+  
+  # Make 'slice' column categorical
+  metric_df$slice <- as.character(metric_df$slice)
+  
+  # Add to parameters_df
+  parameters_df$distance <- 450 - parameters_df$cluster1_x_coord # 450 is the x-coordinate of cluster2
+  parameters_df$E_volume <- (4 / 3) * pi * parameters_df$E_radius_x * parameters_df$E_radius_y * parameters_df$E_radius_z
+  
+  # Update parameters_df
+  parameters_df$variable_parameter[parameters_df$variable_parameter == "E_radius_x"] <- "E_volume"
+  parameters_df$variable_parameter[parameters_df$variable_parameter == "cluster1_x_coord"] <- "distance"
+  
+  # Combine metric_df with parameters_df
+  metric_df <- combine_metric_and_parameters_df(metric_df, parameters_df)
+  
+  # Subset for A/B
+  metric_df <- metric_df[metric_df$pair == "A/B", ]
+  
+  # Update metric (remove _AUC from specific metrics)
+  colnames(metric_df)[colnames(metric_df) == metric] <- sub("_AUC$", "", metric)
+  metric <- sub("_AUC$", "", metric)
+  
+  for (arrangement in arrangements) {
+    for (shape in shapes) {
+      
+      # Get a merged arrangement shape variable
+      arrangement_shape <- paste(arrangement, shape, sep = "_")
+      
+      # Subset metric_df for arrangement and shape
+      metric_arrangement_shape_df <- metric_df[metric_df$arrangement == arrangement & metric_df$shape == shape, ]
+      
+      # Get parameters
+      parameters <- get_parameters(arrangement, shape)
+      
+      for (pair in pairs) {
+        # Subset for pair
+        metric_arrangement_shape_pair_df <- metric_arrangement_shape_df[metric_arrangement_shape_df$pair == pair, ]
+        
+        for (parameter in parameters) {
+          # Subset for parameter
+          plot_df <- metric_arrangement_shape_pair_df[metric_arrangement_shape_pair_df$variable_parameter == parameter, ]
+          
+          df <- plot_df[plot_df$slice == "0", ]
+          
+          # Keep only complete pairs
+          df <- df[complete.cases(df[, c(parameter, metric)]), ]
+          
+          if (nrow(df) >= 3) {
+            corr_result <- cor.test(
+              df[[parameter]],
+              df[[metric]],
+              method = "spearman"
+            )
+            
+            spear_corr = corr_result$estimate
+            p_val = corr_result$p.value
+          } else {
+            corr_result <- NA
+            spear_corr = NA
+            p_val = NA
+          }
+          
+          corr_df <- rbind(corr_df, data.frame(metric = metric, arrangement = arrangement, shape = shape, parameter = parameter, spear_corr = spear_corr, p_val = p_val))
+          
+        }
+      }
+    }
+  }
+  
+  return(corr_df) 
+}
+
+metrics <- c("AMD",
+             "ANC_AUC", "ACIN_AUC", "ANE_AUC",
+             "MS_AUC", "NMS_AUC",
+             "CK_AUC", "CL_AUC", "CG_AUC",
+             "FCO_AUC",
+             "PBP_AUC", "EBP_AUC", "PBSAC", "EBSAC")
+
+corr_df <- data.frame()
+
+for (metric in metrics) {
+  
+  corr_df <- rbind(corr_df, get_corr_df_3D_and_2D_vs_parameters_for_non_gradient_metrics(metric_df_list,
+                                                                                         parameters_df,
+                                                                                         metric))
+  
+}
+
+setwd("~/R/reproduce_all_code_data")
+write.csv(corr_df[corr_df$parameter == "cluster_prop_A", ], "corr_for_cluster_prop_A.csv")
+
