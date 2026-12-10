@@ -1279,7 +1279,7 @@ plot_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_showing_struct
   return(fig)
 }
 
-# Plot mean normalised percentage difference vs metric for each pair for a random slice
+# Plot mean-normalised percentage difference vs metric for each pair for a random slice
 plot_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slice_box_plot <- function(plot_df,
                                                                                                        metrics) {
   
@@ -1380,7 +1380,7 @@ plot_mean_normalised_percentage_difference_vs_metric_by_pair_A_B_for_random_slic
     labs(
       # title = "Box plots showing percentage difference between 2D and 3D metrics, for a random slice and cell pair A/B",
       x = "Metric",
-      y = "Mean normalised percentage difference (%)"
+      y = "Mean-normalised percentage difference (%)"
     ) +
     
     scale_y_continuous(n.breaks = 5, labels = sci_clean_threshold,
